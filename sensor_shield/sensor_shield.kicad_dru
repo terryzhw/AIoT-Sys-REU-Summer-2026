@@ -1,0 +1,153 @@
+(version 1)
+
+# ==================================================================
+# Custom Design Rules (DRC) - JLCPCB, 2-layer 1oz
+# Project : sensor_shield  (4x TLE493D-P3I8, DF12-32 stacking connectors)
+# Version : 2  - revised against DRC.rpt (162 violations, 2026-07-31)
+#
+# Save as sensor_shield.kicad_dru next to sensor_shield.kicad_pcb.
+#
+# These rules only CHECK. Companion Board Setup values you must also set:
+#
+#   Constraints        : min track 0.127, min clearance 0.127,
+#                        min via dia 0.5, min via hole 0.3, min uVia n/a
+#   Solder Mask/Paste  : minimum web width 0.10 mm   <-- was 0.25, this is
+#                        what generated all 41 solder_mask_bridge errors on
+#                        the 0.5 mm-pitch J1/J2 pads. Mask expansion 0 mm.
+#   Net Classes        : Default  track 0.2,  clearance 0.15, via 0.5/0.3
+#                        Power    track 0.35 (+3.3V, +5V, VIN, VBATT, VCC, GND)
+#
+# WHY via 0.5/0.3 and not the 0.6/0.3 in v1: three via pairs on this board
+# sit 0.64-0.79 mm centre-to-centre. At 0.6 mm pads two of them drop below
+# the 0.127 mm copper clearance. 0.5 mm pads clear everything and still give
+# a 0.1 mm annular ring. Go to 0.6 mm only after those pairs are spread to
+# >= 0.8 mm centre-to-centre (which the hole_to_hole rule below requires
+# anyway).
+#
+# ORDERING MATTERS: KiCad applies the LAST matching rule for a given
+# constraint type. General rules first, specific exceptions last.
+# ==================================================================
+
+# ---------------------------------------------------------------- copper
+(rule "Track width, outer layer (1oz copper)"
+	(layer outer)
+	(condition "A.Type == 'Track'")
+	(constraint track_width (min 0.127mm))
+)
+
+# v1 only checked track-to-track. Broadened to all copper items so that
+# track-to-zone and via-to-zone are covered by the same floor.
+(rule "Copper clearance, outer layer (1oz copper)"
+	(layer outer)
+	(condition "A.Net != B.Net")
+	(constraint clearance (min 0.127mm))
+)
+
+# Inner-layer rules removed - this is a 2-layer board.
+
+# ---------------------------------------------------------------- silkscreen
+# JLC silk floor is 0.8 mm height / 0.15 mm stroke. One text item on this
+# board is 0.701 mm / 0.061 mm - find it via the DRC marker and fix the
+# footprint, it will not resolve itself.
+(rule "Silkscreen text"
+	(layer "?.Silkscreen")
+	(condition "A.Type == 'Text' || A.Type == 'Text Box'")
+	(constraint text_thickness (min 0.15mm))
+	(constraint text_height (min 0.8mm))
+)
+
+# Relaxed 0.15 -> 0.10 mm. The 32 warnings all came from stock 0402/0603
+# body outlines on R1-R4 / C1-C4, which sit exactly 0.10 mm off the pads.
+# Silk that lands on a pad is clipped by the mask at the fab, so this is
+# cosmetic. Raise back to 0.15 mm if you want strict silk hygiene and are
+# willing to trim the footprint outlines.
+(rule "Pad to Silkscreen"
+	(layer outer)
+	(condition "A.Type == 'Pad' && B.Layer == '?.Silkscreen'")
+	(constraint silk_clearance (min 0.1mm))
+)
+
+# ---------------------------------------------------------------- board edge
+# Routed outline (single boards from JLC are routed, not v-scored).
+# v1 checked tracks only; vias and pads near the edge were unchecked.
+# Zones deliberately excluded - the GND pour manages its own edge inset.
+(rule "Edge (routed) to copper clearance"
+	(condition "A.Type == 'Track' || A.Type == 'Via' || A.Type == 'Pad'")
+	(constraint edge_clearance (min 0.3mm))
+)
+
+# ---------------------------------------------------------------- holes
+# (layer outer) dropped from the hole rules - NPTH items carry no copper
+# layer, so the layer clause could stop these rules from matching them.
+(rule "Hole diameter"
+	(constraint hole_size (min 0.2mm) (max 6.3mm))
+)
+
+# NPTH minimum. The 1.5 mm TinyCircuits mounting holes pass comfortably.
+(rule "Hole (NPTH) diameter"
+	(condition "!A.isPlated()")
+	(constraint hole_size (min 0.4mm))
+)
+
+# Castellated-pad rule removed - not used on this board.
+
+# Held at 0.075 mm on purpose. The 39 current vias are 0.4/0.3 = 0.05 mm
+# ring, which is at JLC's absolute floor and vulnerable to drill wander.
+# Resize the vias to 0.5/0.3 rather than lowering this number.
+(rule "Annular ring width (via and PTH)"
+	(condition "A.isPlated()")
+	(constraint annular_width (min 0.075mm))
+)
+
+# Requires >= 0.8 mm centre-to-centre for two 0.3 mm drills on different
+# nets. Three pairs currently violate: they need nudges of 0.17, 0.10 and
+# 0.02 mm respectively (see the notes in chat).
+(rule "Clearance: hole to hole (perimeter), different nets"
+	(condition "A.Net != B.Net")
+	(constraint hole_to_hole (min 0.5mm))
+)
+
+(rule "Clearance: hole to hole (perimeter), same net"
+	(condition "A.Net == B.Net")
+	(constraint hole_to_hole (min 0.254mm))
+)
+
+(rule "Clearance: track to NPTH hole (perimeter)"
+	(condition "!A.isPlated() && B.Type == 'Track' && A.Net != B.Net")
+	(constraint hole_clearance (min 0.254mm))
+)
+
+(rule "Clearance: track to PTH hole (perimeter)"
+	(condition "A.isPlated() && B.Type == 'Track' && A.Net != B.Net")
+	(constraint hole_clearance (min 0.33mm))
+)
+
+# ---------------------------------------------------------------- pads / vias
+(rule "Clearance: track to pad"
+	(condition "A.Type == 'Pad' && B.Type == 'Track' && A.Net != B.Net")
+	(constraint clearance (min 0.2mm))
+)
+
+(rule "Clearance: pad/via to pad/via"
+	(layer outer)
+	(condition "A.isPlated() && B.isPlated() && A.Net != B.Net")
+	(constraint clearance (min 0.127mm))
+)
+
+# ---------------------------------------------------------------- board-specific
+# MUST STAY LAST. The DF12-32 stacking connectors are 0.5 mm pitch, so the
+# 0.2 mm "track to pad" rule above is unachievable in the fanout. Because
+# KiCad applies the last matching rule, this drops the fanout region back
+# to the 0.127 mm process floor. That IS a relaxation (v1's comment said
+# otherwise) - it is scoped to the two connector courtyards and nowhere else.
+#
+# GOTCHA: insideCourtyard() silently matches nothing if the footprint has
+# no courtyard. Your report has "Footprint has no courtyard defined" in the
+# ignored-checks list - confirm J1 and J2 actually have F.CrtYd/B.CrtYd
+# geometry, or this rule is dead weight.
+(rule "DF12 connector fanout (0.5mm pitch)"
+	(layer outer)
+	(condition "(A.insideCourtyard('J1') || A.insideCourtyard('J2')) && A.Net != B.Net")
+	(constraint clearance (min 0.127mm))
+	(constraint track_width (min 0.127mm))
+)

@@ -1,0 +1,23 @@
+# PlatformIO
+.pio/
+.vscode/
+*.elf
+*.bin
+*.hex
+
+# KiCad
+*-backups/
+*.kicad_prl
+fp-info-cache
+*.dsn
+*.ses
+*~
+.history/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+*.swp
+*.swo
